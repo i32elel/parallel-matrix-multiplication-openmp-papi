@@ -82,8 +82,10 @@ int main(int argc, char *argv[]) {
     // ─────────────────────────────────────────────────────────────────
     int ciclos, inst, l1_miss, l2_miss, l3_miss;
 
-    PAPI_event_name_to_code("adl_glc::CPU_CLK_UNHALTED:THREAD", &ciclos);
+    PAPI_event_name_to_code("adl_glc::CPU_CLK_UNHALTED:THREAD_P", &ciclos);
     //  ↑ equivalente a PAPI_TOT_CYC — ciclos de reloj activos durante la ejecución
+    //    se usa THREAD_P y no THREAD: en este equipo THREAD cuenta a ~38 MHz
+    //    (no a la frecuencia del núcleo) y daba un CPI unas 100 veces menor
 
     PAPI_event_name_to_code("adl_glc::INST_RETIRED:ANY", &inst);
     //  ↑ equivalente a PAPI_TOT_INS — instrucciones completadas

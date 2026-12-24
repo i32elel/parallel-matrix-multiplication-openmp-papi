@@ -13,9 +13,12 @@ Coursework for *Parallel Architecture* (Arquitectura Paralela), Computer Enginee
 | `matrix_seq.c` | Sequential baseline |
 | `matrix_omp.c` | OpenMP version, reports wall-clock time |
 | `matrix_papi.c` | OpenMP version with per-thread PAPI counters, prints one CSV row |
-| `resultados.csv` | Raw measurements |
+| `run_experiments.sh` | Runs all configurations and writes a CSV file |
+| `resultados_corregidos.csv` | Corrected measurements, used in this README |
+| `resultados.csv` | Original measurements, used in the Spanish report |
 | `docs/report_es.pdf` | Full report (Spanish) |
 | `docs/slides_es.pdf` | Presentation slides (Spanish) |
+| `docs/ERRATA.md` | Corrections to the report and slides (Spanish) |
 
 ## Implementation
 
@@ -52,45 +55,71 @@ sudo sysctl -w kernel.perf_event_paranoid=0
 | CPU | Intel Core i7-12650H (6 P-cores + 4 E-cores, 16 threads) |
 | Cache | 24 MB shared L3, 9.5 MB total L2 |
 | RAM | 16 GB |
-| OS | Linux Mint 21.3 |
+| OS | Linux Mint 21.3, kernel 6.8 |
 | Compiler | GCC 11.4.0, `-O2 -fopenmp` |
-| PAPI | 6.0.0 |
+| PAPI | 7.2.0 |
 
-Matrix sizes of 256, 512, 1024 and 2048 were run with 1, 2, 4 and 8 threads, with five repetitions per configuration. The `n = 2048`, single-thread case has eight.
+Matrix sizes of 256, 512, 1024 and 2048 were run with 1, 2, 4 and 8 threads, with five repetitions per configuration. Threads were pinned to P-cores, because the `adl_glc` events do not count work done on E-cores. With 8 threads, two of the six P-cores run two threads each. The CPU frequency governor was `powersave`.
+
+To reproduce the measurements:
+
+```bash
+./run_experiments.sh results.csv
+```
 
 ## Results
 
-The tables show means computed from `resultados.csv`. For `n = 2048` with one thread, two outliers (79.2 s and 60.4 s) are excluded.
+Means of the five repetitions in `resultados_corregidos.csv`.
 
 ### Execution time (seconds)
 
 | n | 1 thread | 2 threads | 4 threads | 8 threads |
 |---:|---:|---:|---:|---:|
-| 256 | 0.0100 | 0.0057 | 0.0049 | 0.0078 |
-| 512 | 0.256 | 0.129 | 0.070 | 0.039 |
-| 1024 | 2.281 | 1.169 | 0.582 | 0.409 |
-| 2048 | 31.68 | 12.75 | 6.00 | 5.44 |
+| 256 | 0.0085 | 0.0046 | 0.0028 | 0.0031 |
+| 512 | 0.258 | 0.141 | 0.088 | 0.060 |
+| 1024 | 2.269 | 1.239 | 0.777 | 0.570 |
+| 2048 | 30.73 | 14.00 | 7.74 | 9.77 |
 
 ### Speedup (efficiency)
 
 | n | 2 threads | 4 threads | 8 threads |
 |---:|---:|---:|---:|
-| 256 | 1.76 (88%) | 2.05 (51%) | 1.28 (16%) |
-| 512 | 1.99 (100%) | 3.65 (91%) | 6.58 (82%) |
-| 1024 | 1.95 (98%) | 3.92 (98%) | 5.57 (70%) |
-| 2048 | 2.48 (124%) | 5.28 (132%) | 5.82 (73%) |
+| 256 | 1.85 (92%) | 3.05 (76%) | 2.77 (35%) |
+| 512 | 1.83 (92%) | 2.94 (73%) | 4.28 (53%) |
+| 1024 | 1.83 (92%) | 2.92 (73%) | 3.98 (50%) |
+| 2048 | 2.20 (110%) | 3.97 (99%) | 3.15 (39%) |
+
+### Cycles per instruction (CPI)
+
+| n | 1 thread | 2 threads | 4 threads | 8 threads |
+|---:|---:|---:|---:|---:|
+| 256 | 0.32 | 0.32 | 0.32 | 0.52 |
+| 512 | 1.24 | 1.22 | 1.23 | 1.41 |
+| 1024 | 1.38 | 1.35 | 1.34 | 1.50 |
+| 2048 | 2.31 | 1.87 | 1.62 | 2.80 |
+
+### L3 cache misses at n = 2048 (millions)
+
+| 1 thread | 2 threads | 4 threads | 8 threads |
+|---:|---:|---:|---:|
+| 1073 | 453 | 223 | 252 |
 
 ### Findings
 
-- **Small matrices do not scale.** At `n = 256` the work is so short that threading overhead dominates, and 8 threads are slower than 4.
-- **Four threads give the best balance for large matrices.** Eight threads are still the fastest in absolute terms, but efficiency drops to about 70% for `n ≥ 1024`.
-- **Speedup is superlinear at `n = 2048`.** It exceeds the thread count with 2 and 4 threads. L3 misses fall sharply at the same time, from more than 1 billion with one thread to about 218 million with four, which points to better cache use as the cause.
+- **CPI rises with matrix size.** With one thread it goes from 0.32 at `n = 256` to 2.31 at `n = 2048`, as more accesses miss in the caches.
+- **Four threads are the best choice at `n = 2048`.** Eight threads are slower than four (9.77 s against 7.74 s) and CPI rises to 2.80. Threads then share cores and compete for cache and memory.
+- **Speedup is slightly superlinear at `n = 2048` with 2 threads** (2.20). L3 misses and CPI both fall as threads are added up to four, which is consistent with better cache use.
+- **Eight threads bring no benefit at `n = 256`.** The run takes only a few milliseconds, so overhead and core sharing outweigh the extra parallelism.
 
-## Limitations
+## Differences from the Spanish report
 
-- **The absolute CPI values are not reliable.** The recorded CPI (0.003 to 0.05) is below what this processor can physically achieve, so the cycle counter appears to be under-reporting. Wall-clock times do not depend on it.
-- **The single-thread `n = 2048` baseline is noisy.** Its runs range from 30 s to 79 s, so the superlinear speedup figures depend on how outliers are handled. The Spanish report uses 31.61 s, which gives almost the same speedups.
-- **The report overstates some memory footprints.** Three `2048 × 2048` double matrices take 96 MiB, not the 768 MB stated in the report and slides. They still exceed the 24 MB L3 cache.
+The report and slides use the original measurements in `resultados.csv`. These problems were found later:
+
+- **CPI:** the original cycle event, `CPU_CLK_UNHALTED:THREAD`, counted at about 38 MHz on this machine, giving CPI values about 100 times too low. The code now uses `CPU_CLK_UNHALTED:THREAD_P`, which agrees with `perf` to within about 2%.
+- **Counters with 8 threads:** threads were not pinned, and the recorded instruction totals were 0.75 to 1.17 times the expected value. Those cache-miss figures are not comparable with the other thread counts.
+- **Memory footprint:** three `2048 × 2048` double matrices take 96 MiB, not 768 MB.
+
+Execution times differ between the two datasets because thread placement and the frequency governor are different. See `docs/ERRATA.md` for page references.
 
 ## Possible improvements
 
