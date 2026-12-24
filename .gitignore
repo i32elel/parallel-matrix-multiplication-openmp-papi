@@ -1,0 +1,7 @@
+matrix_omp
+matrix_papi
+matrix_seq
+test_papi
+
+# Local originals (contain contact details)
+/*.pdf
